@@ -48,9 +48,12 @@
   .pill .label { font-size: 10px; font-weight: 700; letter-spacing: .14em; color: #a8e6ff; }
   .pill .value { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .pill .value small { font-size: 12px; font-weight: 700; color: #cdeffb; }
-  #comboPill { opacity: 0; transform: scale(.8); transition: opacity .18s, transform .18s; border-color: rgba(255, 183, 213, .8); }
+  #comboPill { min-width: 84px; opacity: 0; transform: scale(.8); transition: opacity .18s, transform .18s, background .18s, border-color .18s; border-color: rgba(255, 183, 213, .8); }
   #comboPill.on { opacity: 1; transform: scale(1); }
   #comboPill .label { color: #ffb7d5; }
+  #comboPill .value small { margin-left: 3px; color: #ffd166; }
+  #comboPill.boost { background: rgba(82, 58, 4, .58); border-color: rgba(255, 209, 102, .9); }
+  #comboPill.boost .label { color: #ffd166; }
   #hudSpacer { flex: 1; }
   .iconBtn[hidden] { display: none; }
   .iconBtn {
@@ -182,7 +185,7 @@
 
   <div id="hud">
     <div class="pill"><div class="label">スコア</div><div class="value" id="scoreVal">0</div></div>
-    <div class="pill" id="comboPill"><div class="label">コンボ</div><div class="value" id="comboVal">×2</div></div>
+    <div class="pill" id="comboPill"><div class="label">コンボ</div><div class="value"><span id="comboCount">2</span><small id="comboMult"></small></div></div>
     <div id="hudSpacer"></div>
     <div class="pill"><div class="label">のこり</div><div class="value"><span id="timeVal">30</span><small> 秒</small></div></div>
     <button class="iconBtn" id="pauseBtn" type="button" aria-label="一時停止" hidden>❚❚</button>
@@ -201,6 +204,7 @@
         <span class="rule"><span class="dot pink"></span>ピンク 30点</span>
         <span class="rule"><span class="dot gold"></span>金色 50点</span>
         <span class="rule">↓ 下で取ると +10〜20</span>
+        <span class="rule">コンボ10でスコア×1.1・20で×1.2</span>
         <span class="rule"><span class="dot spike"></span>トゲは −3秒</span>
       </div>
       <button class="bigBtn" id="startBtn" type="button">スタート</button>
@@ -231,7 +235,8 @@
   var ctx = canvas.getContext("2d");
   var scoreVal = document.getElementById("scoreVal");
   var comboPill = document.getElementById("comboPill");
-  var comboVal = document.getElementById("comboVal");
+  var comboCount = document.getElementById("comboCount");
+  var comboMult = document.getElementById("comboMult");
   var timeVal = document.getElementById("timeVal");
   var timebar = document.getElementById("timebar");
   var overlay = document.getElementById("overlay");
@@ -356,6 +361,12 @@
     time:  { pts: 0,  color: "#8ff0c8", label: "+3秒" }
   };
 
+  function comboMultiplier(comboCountValue) {
+    if (comboCountValue >= 20) return 1.2;
+    if (comboCountValue >= 10) return 1.1;
+    return 1;
+  }
+
   function collect(b) {
     if (b.kind === "spike") {
       combo = 0; comboTimer = 0;
@@ -376,14 +387,15 @@
     // Catching a bubble low, before it floats up, pays extra.
     var depthBonus = b.y >= H * 0.8 ? 20 : b.y >= H * 0.65 ? 10 : 0;
     if (depthBonus > 0) deepCount += 1;
-    var gain = info.pts + bonus + depthBonus;
+    var multiplier = comboMultiplier(combo);
+    var gain = Math.round((info.pts + bonus + depthBonus) * multiplier);
     score += gain;
     if (b.kind === "time") timeLeft = Math.min(GAME_TIME, timeLeft + 3);
     happyTimer = 0.45;
     player.squash = 0.28;
     burst(b.x, b.y, info.color, b.kind === "gold" ? 26 : 15);
     var text = b.kind === "time"
-      ? "+3秒" + (depthBonus > 0 ? " +" + depthBonus : "")
+      ? "+3秒" + (gain > 0 ? " +" + gain : "")
       : "+" + gain;
     floaters.push({ x: b.x, y: b.y - b.r, text: text,
       color: depthBonus === 20 ? "#ffd166" : info.color, age: 0, life: 0.9,
@@ -394,8 +406,8 @@
         color: "#ffe3a3", age: 0, life: 0.9, size: 15 });
     }
     if (combo === 5) showToast("5コンボ！ その調子♪");
-    else if (combo === 10) showToast("10コンボ！ ぷるぷる絶好調！");
-    else if (combo === 20) showToast("20コンボ！ すごい！");
+    else if (combo === 10) showToast("10コンボ！ スコア×1.1！");
+    else if (combo === 20) showToast("20コンボ！ スコア×1.2！");
     if (depthBonus === 20 && !deepToastShown) {
       deepToastShown = true;
       showToast("そこボーナス！下で取るほどお得だよ");
@@ -412,10 +424,15 @@
     timebar.style.width = clamp(timeLeft / GAME_TIME * 100, 0, 100) + "%";
     timebar.classList.toggle("low", timeLeft <= 10);
     if (combo >= 2 && state === "playing") {
-      comboVal.textContent = "×" + combo;
+      var multiplier = comboMultiplier(combo);
+      comboCount.textContent = combo;
+      comboMult.textContent = multiplier > 1 ? "×" + multiplier.toFixed(1) : "";
       comboPill.classList.add("on");
+      comboPill.classList.toggle("boost", multiplier > 1);
     } else {
+      comboMult.textContent = "";
       comboPill.classList.remove("on");
+      comboPill.classList.remove("boost");
     }
   }
 
